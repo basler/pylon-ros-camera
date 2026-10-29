@@ -351,10 +351,13 @@ std::unique_ptr<PylonROS2Camera> PylonROS2Camera::create(const std::string& devi
         RCLCPP_ERROR_STREAM(LOGGER, "An exception occurred while opening the specified camera device "
             << "with Device User ID: " << device_user_id_to_open << ": \r\n"
             << e.GetDescription());
-
-        Pylon::PylonTerminate();
-        return nullptr;
     }
+
+    // Reached only when the try above threw. PylonTerminate() must run here, not
+    // inside the catch: terminating there unloads the module holding the thrown
+    // exception's code, so destroying the exception at catch-end would crash.
+    Pylon::PylonTerminate();
+    return nullptr;
 }
 
 const std::string& PylonROS2Camera::deviceUserID() const
