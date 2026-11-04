@@ -325,7 +325,7 @@ The topic name follows the `[Camera name]/[Node name]/imu` convention, so replac
   Timeout in ms. Limits how long the driver waits for image data to arrive after a grab is initiated. In free-run mode, must be greater than the inter-frame period (e.g. >100 ms at 10 fps). For external (hardware) trigger mode, must be long enough to cover the maximum expected interval between trigger pulses. Increase this value if triggers arrive less frequently than once per 500 ms (the default), otherwise grab timeouts will occur.
 
 - **grab_strategy**  
-  Camera grab strategy: 0 = GrabStrategy_OneByOne / 1 = GrabStrategy_LatestImageOnly / 2 = GrabStrategy_LatestImages
+  Camera grab strategy: 0 = GrabStrategy_OneByOne / 1 = GrabStrategy_LatestImageOnly / 2 = GrabStrategy_LatestImages. For externally (hardware) triggered cameras, prefer 1 (LatestImageOnly) to avoid growing latency and dropped frames when the publish loop can't keep pace with the trigger rate; 0 (OneByOne) keeps every triggered frame but requires the consumer to keep up. Can also be changed at runtime via the `set_grabbing_strategy` service.
 
 **Image Intensity Settings**
 
