@@ -356,6 +356,7 @@ GPU access alone does not confirm that the Stereo ace GenTL producer uses CUDA.
 |---|---|---|
 | Driver starts but no camera found | Missing `--network=host` | Add `--network=host` to the run command / ensure `network_mode: host` in compose |
 | Camera found on host but not in container | Docker Desktop instead of Docker Engine | [Install Docker Engine](https://docs.docker.com/engine/install/ubuntu/) and uninstall Docker Desktop |
+| Camera is pingable and pylon Viewer finds it, but the driver does not | Camera netmask differs from the host interface netmask, so the driver's subnet-broadcast discovery never reaches the camera (pylon Viewer also uses the limited broadcast `255.255.255.255`, which still works) | Set the camera netmask to match the interface (e.g. `255.255.255.0`); confirm with `tcpdump` that discovery frames reach the camera |
 | `ros2 topic list` shows nothing | `ROS_DOMAIN_ID` mismatch | Set the same `ROS_DOMAIN_ID` on host and container |
 | Low frame rate | Standard MTU (1500 bytes) | Enable jumbo frames: `mtu_size:=9000` (requires NIC/switch support) |
 | `pylon.deb: not found` build error | `.deb` not placed in `docker/` or wrong filename | Place the file in `docker/` and set `PYLON_DEB` accordingly |
