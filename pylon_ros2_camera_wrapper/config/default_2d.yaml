@@ -147,3 +147,14 @@
     #  to accept the next software trigger command (i.e. to finish processing the previous
     #  frame). This parameter has no effect for cameras driven by a hardware (external) trigger.
     # trigger_timeout: 5000
+
+    #  How the camera delivers grabbed frames to the driver.
+    #  0 = GrabStrategy_OneByOne: every frame is queued and delivered in order. If the
+    #      publish loop runs slower than the frame/trigger rate, frames pile up in the
+    #      camera buffer, latency grows, and frames are eventually dropped.
+    #  1 = GrabStrategy_LatestImageOnly: only the newest frame is kept, older queued frames
+    #      are discarded. Recommended for externally (hardware) triggered cameras, where it
+    #      avoids the growing latency and frame drops seen with OneByOne.
+    #  2 = GrabStrategy_LatestImages: keep the newest N frames (small bounded queue).
+    #  Can also be changed at runtime via the set_grabbing_strategy service.
+    # grab_strategy: 0
