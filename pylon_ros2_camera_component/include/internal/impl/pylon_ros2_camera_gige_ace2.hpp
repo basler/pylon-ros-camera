@@ -1245,8 +1245,7 @@ std::string PylonROS2GigEAce2Camera::issueScheduledActionCommand(const int& devi
             RCLCPP_ERROR_STREAM(LOGGER_GIGE_ACE2, "The connected camera provides no timestamp latch feature");
             return "The connected camera provides no timestamp latch feature";
         }
-        // Specify that the command will be executed roughly 30 seconds
-        // (30 000 000 000 ticks) after the current timestamp.
+        // Execute the command at the latched timestamp plus the requested offset (in ns).
         int64_t action_time = current_timestamp + action_time_ns_from_current_timestamp;
         // Send a scheduled action command to the cameras
         pTl->IssueScheduledActionCommand(device_key, group_key, group_mask, action_time, broadcast_address.c_str());
