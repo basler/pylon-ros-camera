@@ -1208,11 +1208,11 @@ bool PylonROS2CameraImpl<CameraTraitT>::setBrightness(const int& target_brightne
 {
     try
     {
-        // if the target brightness is greater 255, limit it to 255
-        // the brightness_to_set is a float value, regardless of the current
-        // pixel data output format, i.e., 0.0 -> black, 1.0 -> white.
-        typename CameraTraitT::AutoTargetBrightnessValueType brightness_to_set =
-            CameraTraitT::convertBrightness(std::min(255, target_brightness));
+        // Clamp the requested brightness to the supported [1..255] range. It is
+        // scaled below to match whichever auto-brightness node the camera
+        // exposes, so keep it as a double here.
+        const int target_brightness_clamped = std::min(255, target_brightness);
+        double brightness_to_set = target_brightness_clamped;
 /**
 #if DEBUG
         std::cout << "br = " << current_brightness << ", gain = "
@@ -1241,6 +1241,10 @@ bool PylonROS2CameraImpl<CameraTraitT>::setBrightness(const int& target_brightne
         ROS_INFO("pylon auto finished . . .");
 #endif
 
+        // AutoTargetValue is an integer node on the [0..255] intensity scale
+        // (older GigE ace cameras). AutoTargetBrightness is a float node on the
+        // [0..1] scale (GigE ace 2 and USB cameras), so the requested value has
+        // to be divided by 255 before it is written to that node.
         float autoTargetBrightnessMin = 0.0;
         float autoTargetBrightnessMax = 0.0;
         if ( GenApi::IsAvailable(cam_->AutoTargetValue) )
@@ -1252,6 +1256,7 @@ bool PylonROS2CameraImpl<CameraTraitT>::setBrightness(const int& target_brightne
         {
             autoTargetBrightnessMin = cam_->AutoTargetBrightness.GetMin();
             autoTargetBrightnessMax = cam_->AutoTargetBrightness.GetMax();
+            brightness_to_set = target_brightness_clamped / 255.0;
         }
         if ( autoTargetBrightnessMin <= brightness_to_set &&
              autoTargetBrightnessMax >= brightness_to_set )
@@ -1365,8 +1370,10 @@ bool PylonROS2CameraImpl<CameraTraitT>::setExtendedBrightness(const int& target_
     } 
     else if (GenApi::IsAvailable(cam_->AutoTargetBrightness))
     {
-        autoTargetBrightnessMin = cam_->AutoTargetBrightness.GetMin();
-        autoTargetBrightnessMax = cam_->AutoTargetBrightness.GetMax();
+        // AutoTargetBrightness is on the [0..1] scale; express the limits on the
+        // [0..255] scale used here and by the binary exposure search.
+        autoTargetBrightnessMin = cam_->AutoTargetBrightness.GetMin() * 255.0;
+        autoTargetBrightnessMax = cam_->AutoTargetBrightness.GetMax() * 255.0;
     }
         
     if (target_brightness <= autoTargetBrightnessMin || target_brightness > autoTargetBrightnessMax)
@@ -1375,12 +1382,9 @@ bool PylonROS2CameraImpl<CameraTraitT>::setExtendedBrightness(const int& target_
         return false;
     }
 
-    typename CameraTraitT::AutoTargetBrightnessValueType brightness_to_set =
-        CameraTraitT::convertBrightness(target_brightness);
-
     if ( !binary_exp_search_ )
     {
-        if ( brightness_to_set < autoTargetBrightnessMin )  // Range from [0 - 49]
+        if ( target_brightness < autoTargetBrightnessMin )  // Range from [0 - 49]
         {
             binary_exp_search_ = new BinaryExposureSearch(target_brightness,
                                                           currentAutoExposureTimeLowerLimit(),
