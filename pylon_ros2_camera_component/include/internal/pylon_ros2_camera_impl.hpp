@@ -72,6 +72,9 @@ public:
 
     virtual bool grab(std::vector<uint8_t>& image, rclcpp::Time &stamp) override;
 
+    virtual bool grab(std::vector<uint8_t>& image, rclcpp::Time &stamp,
+                      int64_t& frame_counter, int64_t& trigger_input_counter) override;
+
     virtual bool grab(uint8_t* image) override;
 
     virtual bool setShutterMode(const pylon_ros2_camera::SHUTTER_MODE& mode) override;
@@ -508,6 +511,17 @@ protected:
 
     virtual bool setupSequencer(const std::vector<float>& exposure_times,
                                 std::vector<float>& exposure_times_set);
+
+    /**
+     * Enable the counter chunks the camera provides. Call before grabbing starts.
+     */
+    virtual void enableChunkCounters();
+
+    /**
+     * Enable one chunk by its setChunkSelector(int) code. Returns false if the camera
+     * does not provide it.
+     */
+    virtual bool enableOneChunk(const int selector, const char* name);
 };
 
 }  // namespace pylon_ros2_camera

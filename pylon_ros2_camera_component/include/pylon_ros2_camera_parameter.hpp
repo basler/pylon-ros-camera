@@ -258,6 +258,12 @@ public:
     bool enable_current_params_publisher_;
 
     /**
+     * Publish the frame counter and trigger input counter of each frame on the
+     * frame_counters topic. Not supported for 3D cameras.
+     */
+    bool enable_chunk_counters_;
+
+    /**
      * The startup user set.
      */
     std::string startup_user_set_;

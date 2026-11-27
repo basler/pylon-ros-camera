@@ -127,6 +127,14 @@ public:
     virtual bool grab(std::vector<uint8_t>& image, rclcpp::Time &stamp) = 0;
 
     /**
+     * Same as grab(image, stamp), and also returns the counters of the same frame.
+     * The counter chunks must be enabled, see the enable_chunk_counters parameter.
+     * frame_counter and trigger_input_counter are -1 if the camera does not provide them.
+     */
+    virtual bool grab(std::vector<uint8_t>& image, rclcpp::Time &stamp,
+                      int64_t& frame_counter, int64_t& trigger_input_counter) = 0;
+
+    /**
      * Grab a camera frame and copy the result into image
      * @param image pointer to the image buffer.
      *              Caution: Make sure the buffer is initialized correctly!

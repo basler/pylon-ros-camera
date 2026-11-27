@@ -145,6 +145,23 @@ More information about the image encoding can be found in the [Basler documentat
 
 2 : When the user calls the `set_image_encoding` service to use 16-bits encoding, the driver will check first for the availability of the requested 16-bits encoding to set it, when the requested 16-bits image encoding is not available, then the driver will check the availability of the equivalent 12-bits encoding to set it. When both 16-bits and 12-bits image encoding are not available then an error message will be returned.
 
+### Frame counters
+
+With `enable_chunk_counters: true`, each frame produces a `pylon_ros2_camera_interfaces/msg/FrameCounters` message on `[Camera name]/[Node name]/frame_counters`. It has the same `header.stamp` as the `image_raw` message of that frame, so the two can be paired by exact equality.
+
+- `frame_counter` goes up by 1 per frame, so a larger step means frames were lost.
+- `trigger_input_counter` counts trigger events, including a trigger that produces no frame. In free run it goes up with every frame. Comparing it between cameras wired to the same trigger line shows whether a camera missed a trigger.
+
+Things to know:
+- Like the other image topics, messages are only published while `image_raw` has a subscriber. A subscriber on `frame_counters` alone receives nothing.
+- Frames grabbed inside services (for example the brightness search of `set_brightness`) also publish counters, but there is no matching `image_raw` message.
+- The first frames after subscribing can be old frames from the camera queue. The counter jump shows it.
+- Stopping and starting the grabbing, a change of exposure, gain, binning or pixel format, and `load_user_set` each lose a few frames. The counters show how many. `load_user_set` also resets `frame_counter` to about 0.
+- The chunks stay on after `load_user_set`, because the driver restarts the grabbing.
+- While this parameter is on, the selected chunk ends on `Triggerinputcounter`. Select a chunk before you use `get_chunk_enable` or `set_chunk_enable`.
+- The `grab_images_raw` and `grab_images_rect` actions do not publish counters.
+- Cameras without these chunks (for example some USB models) publish -1 or nothing. The driver logs a warning, and images are not affected.
+
 ### Intrinsic calibration and rectified images
 
 ROS2 includes a standardised camera intrinsic calibration process through the *camera_calibration* package. This calibration process generates a file, which can be processed by the pylon ROS2 driver by setting the `camera_info_url` parameter in the `pylon_ros2_camera_wrapper/config/default_2d.yaml` file (it is the user parameter file loaded by default through the driver main launch file) to the correct URI (e.g., file:///home/user/data/calibrations/my_calibration.yaml).
@@ -386,6 +403,9 @@ The following settings do **NOT** have to be set. Each camera has default values
 - **enable_current_params_publisher**  
   Flag used to enable/disable the current camera publisher.
 
+- **enable_chunk_counters**  
+  Flag used to publish the frame counter and the trigger input counter of each frame on the `frame_counters` topic. Default: false. When grabbing starts, the driver turns on chunk mode and the `Framecounter` and `Triggerinputcounter` chunks. A counter the camera does not provide is published as -1, and a warning is logged if neither is available. Not supported for 3D cameras (the parameter is ignored with a warning). See [Frame counters](#frame-counters).
+
 **3D camera parameters**
 
 - **stereo_ace_illumination_mode**  
@@ -454,6 +474,7 @@ Name          | Notes
 /my_camera/pylon_ros2_camera_node/current_params  | current camera parameter
 /my_camera/pylon_ros2_camera_node/image_raw  | acquired images
 /my_camera/pylon_ros2_camera_node/image_rect  | rectified images if the camera is calibrated
+/my_camera/pylon_ros2_camera_node/frame_counters  | pylon_ros2_camera_interfaces/msg/FrameCounters, frame and trigger counters of each image (only if `enable_chunk_counters` is true)
 /my_camera/pylon_ros2_camera_node/status  | camera status
 /my_camera/pylon_ros2_camera_node/camera_info_3d  | sensor_msgs/msg/CameraInfo (3D cameras)
 /my_camera/pylon_ros2_camera_node/cloud_3d  | 3D point clouds from the 3D cameras
