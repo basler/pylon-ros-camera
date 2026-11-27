@@ -197,6 +197,10 @@ bool PylonROS2CameraNode::init()
     if (this->pylon_camera_->bit_shift_active_)
       RCLCPP_INFO(LOGGER, "Activated bit shifting");
   }
+  else if (this->pylon_camera_parameter_set_.enable_chunk_counters_)
+  {
+    RCLCPP_WARN(LOGGER, "enable_chunk_counters is not supported with a 3D camera and is ignored");
+  }
 
   return true;
 }
@@ -221,6 +225,8 @@ void PylonROS2CameraNode::initPublishers()
   this->current_params_pub_ = this->create_publisher<pylon_ros2_camera_interfaces::msg::CurrentParams>(msg_name, 10);
   msg_name = msg_prefix + "status";
   this->component_status_pub_ = this->create_publisher<pylon_ros2_camera_interfaces::msg::ComponentStatus>(msg_name, 5);
+  msg_name = msg_prefix + "frame_counters";
+  this->frame_counters_pub_ = this->create_publisher<pylon_ros2_camera_interfaces::msg::FrameCounters>(msg_name, 10);
 
   msg_name = msg_prefix + "image_raw";
   this->img_raw_pub_ = image_transport::create_camera_publisher(this, msg_name);
@@ -1351,7 +1357,16 @@ bool PylonROS2CameraNode::grabImage()
     // especially important for external trigger cameras where grab() blocks until the
     // trigger fires.
     rclcpp::Time stamp;
-    if (!this->pylon_camera_->grab(this->img_raw_msg_.data, stamp))
+    int64_t frame_counter = -1;
+    int64_t trigger_input_counter = -1;
+    if (this->pylon_camera_parameter_set_.enable_chunk_counters_)
+    {
+      if (!this->pylon_camera_->grab(this->img_raw_msg_.data, stamp, frame_counter, trigger_input_counter))
+      {
+        return false;
+      }
+    }
+    else if (!this->pylon_camera_->grab(this->img_raw_msg_.data, stamp))
     {
       return false;
     }
@@ -1360,6 +1375,18 @@ bool PylonROS2CameraNode::grabImage()
       stamp = rclcpp::Node::now();
     }
     this->img_raw_msg_.header.stamp = stamp;
+
+    if (this->pylon_camera_parameter_set_.enable_chunk_counters_ &&
+        (frame_counter >= 0 || trigger_input_counter >= 0))
+    {
+      // Same stamp as the image, so the two can be matched by exact equality
+      pylon_ros2_camera_interfaces::msg::FrameCounters counters_msg;
+      counters_msg.header.stamp = stamp;
+      counters_msg.header.frame_id = this->cameraFrame();
+      counters_msg.frame_counter = frame_counter;
+      counters_msg.trigger_input_counter = trigger_input_counter;
+      this->frame_counters_pub_->publish(counters_msg);
+    }
   }
   else
   {
@@ -2334,7 +2361,16 @@ std::string PylonROS2CameraNode::loadUserSet()
     return "pylon camera is not ready!";
   }
 
-  return this->pylon_camera_->loadUserSet();
+  const std::string result = this->pylon_camera_->loadUserSet();
+
+  // The loaded user set can have the chunks off. Restart grabbing through the node so they are enabled again.
+  if (this->pylon_camera_parameter_set_.enable_chunk_counters_ && result.find("done") != std::string::npos)
+  {
+    this->grabbingStopping();
+    return this->grabbingStarting();
+  }
+
+  return result;
 }
 
 std::pair<std::string, std::string> PylonROS2CameraNode::getPfs()

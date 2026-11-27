@@ -158,3 +158,10 @@
     #  2 = GrabStrategy_LatestImages: keep the newest N frames (small bounded queue).
     #  Can also be changed at runtime via the set_grabbing_strategy service.
     # grab_strategy: 0
+
+    #  Publish the Framecounter and Triggerinputcounter chunks of each grabbed frame on the
+    #  topic ~/frame_counters. The message has the same stamp as the image of that frame.
+    #  This turns on chunk mode and these two chunks when grabbing starts.
+    #  A counter the camera does not provide is published as -1.
+    #  Not supported for 3D cameras (ignored).
+    # enable_chunk_counters: false

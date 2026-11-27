@@ -393,6 +393,13 @@ bool PylonROS2CameraImpl<CameraTraitT>::startGrabbing(const PylonROS2CameraParam
         }
 
         grab_strategy_ = parameters.grab_strategy_;
+
+        // Chunks change the payload size, so they are enabled before grabbing starts
+        if (parameters.enable_chunk_counters_)
+        {
+            this->enableChunkCounters();
+        }
+
         //cam_->StartGrabbing();
         grabbingStarting();
         user_output_selector_enums_ = detectAndCountNumUserOutputs();
@@ -424,6 +431,44 @@ bool PylonROS2CameraImpl<CameraTraitT>::startGrabbing(const PylonROS2CameraParam
     }
 
     return true;
+}
+
+template <typename CameraTraitT>
+bool PylonROS2CameraImpl<CameraTraitT>::enableOneChunk(const int selector, const char* name)
+{
+    if (this->setChunkSelector(selector).find("done") == std::string::npos ||
+        this->setChunkEnable(true).find("done") == std::string::npos)
+    {
+        RCLCPP_WARN_STREAM(LOGGER_BASE, "The " << name << " chunk is not available on this camera");
+        return false;
+    }
+
+    RCLCPP_INFO_STREAM(LOGGER_BASE, "The " << name << " chunk is enabled");
+
+    return true;
+}
+
+template <typename CameraTraitT>
+void PylonROS2CameraImpl<CameraTraitT>::enableChunkCounters()
+{
+    // Codes of setChunkSelector(int)
+    constexpr int kChunkSelectorFramecounter = 10;
+    constexpr int kChunkSelectorTriggerinputcounter = 30;
+
+    if (this->setChunkModeActive(true).find("done") == std::string::npos)
+    {
+        RCLCPP_WARN(LOGGER_BASE, "Could not enable chunk mode, the frame counters will not be published");
+        return;
+    }
+
+    // Enabled one by one: some cameras (e.g. some USB models) have no Framecounter chunk
+    const bool frame_counter_on = this->enableOneChunk(kChunkSelectorFramecounter, "Framecounter");
+    const bool trigger_counter_on = this->enableOneChunk(kChunkSelectorTriggerinputcounter, "Triggerinputcounter");
+
+    if (!frame_counter_on && !trigger_counter_on)
+    {
+        RCLCPP_WARN(LOGGER_BASE, "Neither counter chunk could be enabled, frame_counters will stay empty");
+    }
 }
 
 // Grab a picture as std::vector of 8bits objects
@@ -497,6 +542,71 @@ bool PylonROS2CameraImpl<CameraTrait>::grab(std::vector<uint8_t>& image, rclcpp:
         }
     }
     } // end chunk_mode_active_
+
+    if (!is_ready_)
+        is_ready_ = true;
+
+    return true;
+}
+
+// Same as above, and also returns the counters attached to the same frame
+template <typename CameraTrait>
+bool PylonROS2CameraImpl<CameraTrait>::grab(std::vector<uint8_t>& image, rclcpp::Time &stamp,
+                                            int64_t& frame_counter, int64_t& trigger_input_counter)
+{
+    stamp = rclcpp::Time(0, 0, RCL_ROS_TIME);
+    frame_counter = -1;
+    trigger_input_counter = -1;
+
+    if (!cam_->IsGrabbing())
+    {
+        return false;
+    }
+
+    Pylon::CBaslerUniversalGrabResultPtr ptr_grab_result;
+    if (!this->grab(ptr_grab_result))
+    {
+        RCLCPP_ERROR(LOGGER_BASE, "Error: Grab was not successful");
+        return false;
+    }
+
+    const uint8_t *pImageBuffer = reinterpret_cast<uint8_t*>(ptr_grab_result->GetBuffer());
+
+    if (this->bit_shift_active_)
+    {
+        std::vector<uint16_t> shift_array(img_size_byte_ / 2);
+        const uint16_t *convert_bits = reinterpret_cast<uint16_t*>(ptr_grab_result->GetBuffer());
+        for (size_t i = 0; i < img_size_byte_ / 2; i++)
+        {
+            shift_array[i] = convert_bits[i] << 4;
+        }
+        image.assign(reinterpret_cast<uint8_t *>(shift_array.data()), reinterpret_cast<uint8_t *>(shift_array.data()) + img_size_byte_);
+    }
+    else
+    {
+        image.assign(pImageBuffer, pImageBuffer + img_size_byte_);
+    }
+
+    // A chunk is readable only if the camera attached it to this frame, so no query to the camera is needed
+    try
+    {
+        if (ptr_grab_result->ChunkTimestamp.IsReadable())
+        {
+            stamp = rclcpp::Time(static_cast<uint64_t>(ptr_grab_result->ChunkTimestamp.GetValue()));
+        }
+        if (ptr_grab_result->ChunkFramecounter.IsReadable())
+        {
+            frame_counter = ptr_grab_result->ChunkFramecounter.GetValue();
+        }
+        if (ptr_grab_result->ChunkTriggerinputcounter.IsReadable())
+        {
+            trigger_input_counter = ptr_grab_result->ChunkTriggerinputcounter.GetValue();
+        }
+    }
+    catch (const GenICam::GenericException &e)
+    {
+        RCLCPP_WARN_STREAM(LOGGER_BASE, "An exception while getting the chunk data occurred: " << e.GetDescription());
+    }
 
     if (!is_ready_)
         is_ready_ = true;
