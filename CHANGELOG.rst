@@ -2,7 +2,7 @@
 Changelog for package pylon_ros2_camera
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-4.1.0 (2026-12-10)
+4.0.7 (2026-12-10)
 -------------------
 * Fix segfault when the camera fails to open.
 * Fix ``set_brightness`` on cameras using the float ``AutoTargetBrightness`` node (GigE ace 2, USB): the target is now scaled to [0..1] (issue #140).
