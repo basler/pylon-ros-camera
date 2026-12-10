@@ -3,7 +3,8 @@ import xml.etree.ElementTree as ET
 
 # ROS distro -> (Ubuntu codename, Ubuntu version)
 UBUNTU = {"jazzy": ("noble", "24.04"), "kilted": ("noble", "24.04")}
-APT_ROOT = "https://packages.ros.org/ros2/ubuntu"
+# packages.ros.org serves a TLS certificate for another host, so use the repo.ros2.org mirror.
+APT_ROOT = "https://repo.ros2.org/ubuntu/main"
 EXCLUDE_DIRS = ("/build/", "/install/", "/log/")
 
 distro = os.environ.get("ROS_DISTRO") or os.environ.get("GITHUB_REF_NAME")
@@ -109,13 +110,17 @@ def internal_ref(name):
 
 
 def ros_refs(name):
-    """Return one ref per distinct deb version found across the architectures."""
+    """Return one ref per distinct release version found across the architectures.
+
+    The build timestamp after the codename differs per architecture, so it is not part of the version.
+    """
     deb_name = f"ros-{distro}-{name.replace('_', '-')}"
     by_version = {}
     for a, index in apt_indexes.items():
         entry = index.get(deb_name)
         if entry is not None:
-            by_version.setdefault(entry["Version"], []).append((a, entry))
+            release_version = entry["Version"].split(codename)[0]
+            by_version.setdefault(release_version, []).append((a, entry))
     if not by_version:
         unresolved.append(deb_name)
 
@@ -132,7 +137,7 @@ def ros_refs(name):
                 {
                     "type": "distribution",
                     "url": f"{APT_ROOT}/{entry['Filename']}",
-                    "comment": a,
+                    "comment": f"{a} {entry['Version']}",
                     "hashes": [{"alg": "SHA-256", "content": entry["SHA256"]}],
                 }
                 for a, entry in entries
@@ -140,7 +145,6 @@ def ros_refs(name):
             "properties": [
                 {"name": "ros:distro", "value": distro},
                 {"name": "ros:package:name", "value": name},
-                {"name": "ros:release:version", "value": version.split(codename)[0]},
                 {"name": "sbom:version:basis",
                  "value": "ROS apt index at release time; installed version unverified"},
             ],
