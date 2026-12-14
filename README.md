@@ -147,20 +147,20 @@ More information about the image encoding can be found in the [Basler documentat
 
 ### Frame counters
 
-With `enable_chunk_counters: true`, each frame produces a `pylon_ros2_camera_interfaces/msg/FrameCounters` message on `[Camera name]/[Node name]/frame_counters`. It has the same `header.stamp` as the `image_raw` message of that frame, so the two can be paired by exact equality.
+Set the `enable_chunk_counters` parameter to true to publish the counters that the camera attaches to each frame on the `frame_counters` topic (`pylon_ros2_camera_interfaces/msg/FrameCounters`). A message has the same stamp as the `image_raw` message of its frame.
 
-- `frame_counter` goes up by 1 per frame, so a larger step means frames were lost.
-- `trigger_input_counter` counts trigger events, including a trigger that produces no frame. In free run it goes up with every frame. Comparing it between cameras wired to the same trigger line shows whether a camera missed a trigger.
+| Field | Content |
+| --- | --- |
+| `frame_counter` | Frames acquired by the camera. It goes up by 1 per frame, so a larger step means a frame was lost. |
+| `trigger_input_counter` | Trigger events received by the camera, including triggers that produced no frame. In free run it goes up with every frame. |
 
-Things to know:
-- Like the other image topics, messages are only published while `image_raw` has a subscriber. A subscriber on `frame_counters` alone receives nothing.
-- Frames grabbed inside services (for example the brightness search of `set_brightness`) also publish counters, but there is no matching `image_raw` message.
-- The first frames after subscribing can be old frames from the camera queue. The counter jump shows it.
-- Stopping and starting the grabbing, a change of exposure, gain, binning or pixel format, and `load_user_set` each lose a few frames. The counters show how many. `load_user_set` also resets `frame_counter` to about 0.
-- The chunks stay on after `load_user_set`, because the driver restarts the grabbing.
-- While this parameter is on, the selected chunk ends on `Triggerinputcounter`. Select a chunk before you use `get_chunk_enable` or `set_chunk_enable`.
-- The `grab_images_raw` and `grab_images_rect` actions do not publish counters.
-- Cameras without these chunks (for example some USB models) publish -1 or nothing. The driver logs a warning, and images are not affected.
+- The counters are published only while `image_raw` has a subscriber. A grab through a service also publishes them, without an image.
+- The camera does not count trigger pulses while it is not acquiring: at the start of the node, while the grabbing is stopped, and during `load_user_set` or a change of exposure, gain, binning or pixel format. Frames are lost during that time as well.
+- `frame_counter` restarts from 0 after `load_user_set`, and after a restart of the node. `trigger_input_counter` is not reset by either.
+- Cameras on the same trigger line keep a constant difference between their `trigger_input_counter` values. The difference changes only by the number of pulses a camera missed.
+- With `grab_strategy` 1 (LatestImageOnly), a frame replaced by a newer one is not published and nothing is logged. `frame_counter` then steps by 2.
+- A counter the camera does not provide is published as -1. If the camera provides neither, nothing is published and a warning is logged at startup.
+- 3D cameras ignore the parameter and log a warning. The `grab_images_raw` action publishes no counters.
 
 ### Intrinsic calibration and rectified images
 
@@ -404,7 +404,7 @@ The following settings do **NOT** have to be set. Each camera has default values
   Flag used to enable/disable the current camera publisher.
 
 - **enable_chunk_counters**  
-  Flag used to publish the frame counter and the trigger input counter of each frame on the `frame_counters` topic. Default: false. When grabbing starts, the driver turns on chunk mode and the `Framecounter` and `Triggerinputcounter` chunks. A counter the camera does not provide is published as -1, and a warning is logged if neither is available. Not supported for 3D cameras (the parameter is ignored with a warning). See [Frame counters](#frame-counters).
+  Flag used to publish the frame counter and the trigger input counter of each frame on the `frame_counters` topic. Default: false. See the *Frame counters* section.
 
 **3D camera parameters**
 
@@ -474,7 +474,7 @@ Name          | Notes
 /my_camera/pylon_ros2_camera_node/current_params  | current camera parameter
 /my_camera/pylon_ros2_camera_node/image_raw  | acquired images
 /my_camera/pylon_ros2_camera_node/image_rect  | rectified images if the camera is calibrated
-/my_camera/pylon_ros2_camera_node/frame_counters  | pylon_ros2_camera_interfaces/msg/FrameCounters, frame and trigger counters of each image (only if `enable_chunk_counters` is true)
+/my_camera/pylon_ros2_camera_node/frame_counters  | frame counter and trigger input counter of each image (when enable_chunk_counters is true)
 /my_camera/pylon_ros2_camera_node/status  | camera status
 /my_camera/pylon_ros2_camera_node/camera_info_3d  | sensor_msgs/msg/CameraInfo (3D cameras)
 /my_camera/pylon_ros2_camera_node/cloud_3d  | 3D point clouds from the 3D cameras
