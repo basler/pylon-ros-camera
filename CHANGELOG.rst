@@ -2,6 +2,11 @@
 Changelog for package pylon_ros2_camera
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+4.1.0 (2026-12-14)
+-------------------
+* Add the ``enable_chunk_counters`` parameter. When true, the frame counter and the trigger input counter of each frame are published on the new ``frame_counters`` topic (``FrameCounters`` message), with the same stamp as the ``image_raw`` message (issue #300).
+* Document the frame counters, including their behaviour after ``load_user_set`` and a restart of the node.
+
 4.0.7 (2026-12-10)
 -------------------
 * Fix segfault when the camera fails to open.
